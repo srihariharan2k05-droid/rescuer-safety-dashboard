@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rescuer Safety Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070a0f;
+    --panel: #0d1117;
+    --border: #1a2535;
+    --accent: #00e5ff;
+    --green: #00ff88;
+    --yellow: #ffcc00;
+    --red: #ff3b5c;
+    --text: #c9d8e8;
+    --dim: #3a5068;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Rajdhani', sans-serif; min-height: 100vh; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,255,0.012) 2px, rgba(0,229,255,0.012) 4px); pointer-events: none; z-index: 1000; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 32px; border-bottom: 1px solid var(--border); background: rgba(13,17,23,0.97); position: sticky; top: 0; z-index: 100; }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 38px; height: 38px; border: 2px solid var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; animation: pulse-border 2s ease-in-out infinite; }
+  @keyframes pulse-border { 0%,100% { box-shadow: 0 0 0 0 rgba(0,229,255,0.5); } 50% { box-shadow: 0 0 0 10px rgba(0,229,255,0); } }
+  .logo-text { font-size: 18px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); }
+  .logo-sub { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--dim); letter-spacing: 2px; }
+  .header-right { display: flex; align-items: center; gap: 24px; }
+  .status-indicator { display: flex; align-items: center; gap: 8px; font-family: 'Share Tech Mono', monospace; font-size: 11px; letter-spacing: 1px; color: var(--green); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: blink 1.5s step-end infinite; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.2; } }
+  #clock { font-family: 'Share Tech Mono', monospace; font-size: 13px; color: var(--dim); letter-spacing: 2px; }
+  #alert-banner { background: linear-gradient(90deg, transparent, rgba(255,59,92,0.12), transparent); border-bottom: 1px solid var(--red); padding: 10px 32px; display: none; align-items: center; gap: 12px; font-family: 'Share Tech Mono', monospace; font-size: 12px; color: var(--red); letter-spacing: 2px; }
+  #alert-banner.show { display: flex; animation: flash 0.8s ease-in-out infinite alternate; }
+  @keyframes flash { from { opacity: 1; } to { opacity: 0.4; } }
+  .main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
+  .section-label { font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: 4px; color: var(--dim); text-transform: uppercase; margin-bottom: 16px; display: flex; align-items: center; gap: 12px; }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px; position: relative; overflow: hidden; transition: border-color 0.3s; }
+  .card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--card-color, var(--accent)); opacity: 0.7; }
+  .card.warning { border-color: var(--yellow); --card-color: var(--yellow); }
+  .card.danger { border-color: var(--red); --card-color: var(--red); animation: card-flash 1s ease-in-out infinite alternate; }
+  @keyframes card-flash { from { background: var(--panel); } to { background: rgba(255,59,92,0.07); } }
+  .card.safe { --card-color: var(--green); }
+  .card-icon { font-size: 22px; margin-bottom: 10px; }
+  .card-label { font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: 3px; color: var(--dim); text-transform: uppercase; margin-bottom: 6px; }
+  .card-value { font-size: 38px; font-weight: 700; line-height: 1; color: var(--card-color, var(--accent)); transition: color 0.3s; }
+  .card-unit { font-size: 14px; font-weight: 400; color: var(--dim); margin-left: 4px; }
+  .card-status { margin-top: 10px; font-size: 12px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--card-color, var(--accent)); }
+  .gauge-bar-bg { width: 100%; height: 6px; background: var(--border); border-radius: 4px; margin-top: 10px; overflow: hidden; }
+  .gauge-bar { height: 100%; border-radius: 4px; background: var(--card-color, var(--accent)); transition: width 0.5s ease; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 28px; }
+  @media (max-width: 768px) { .charts { grid-template-columns: 1fr; } }
+  .chart-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  .chart-title { font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--text); margin-bottom: 16px; }
+  .log-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 28px; }
+  .log-title { font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--text); margin-bottom: 14px; }
+  #log-list { list-style: none; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  #log-list::-webkit-scrollbar { width: 4px; }
+  #log-list::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 2px; }
+  .log-entry { font-family: 'Share Tech Mono', monospace; font-size: 11px; letter-spacing: 1px; padding: 6px 10px; border-radius: 4px; border-left: 3px solid var(--entry-color, var(--dim)); background: rgba(255,255,255,0.02); animation: slide-in 0.3s ease; }
+  @keyframes slide-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+  .log-entry.safe { --entry-color: var(--green); }
+  .log-entry.warning { --entry-color: var(--yellow); }
+  .log-entry.danger { --entry-color: var(--red); color: var(--red); }
+  .log-time { color: var(--dim); margin-right: 10px; }
+  .rescuer-bar { display: flex; align-items: center; gap: 20px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin-bottom: 28px; flex-wrap: wrap; }
+  .rescuer-avatar { width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #0050ff); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .rescuer-name { font-size: 16px; font-weight: 700; letter-spacing: 1px; }
+  .rescuer-meta { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--dim); letter-spacing: 2px; margin-top: 2px; }
+  .rescuer-divider { width: 1px; height: 36px; background: var(--border); }
+  .rescuer-stat { text-align: center; }
+  .rescuer-stat-val { font-size: 18px; font-weight: 700; color: var(--accent); }
+  .rescuer-stat-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--dim); letter-spacing: 2px; margin-top: 2px; }
+  .sim-badge { margin-left: auto; font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: 2px; color: var(--yellow); border: 1px solid var(--yellow); padding: 4px 10px; border-radius: 4px; opacity: 0.7; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡️</div>
+    <div>
+      <div class="logo-text">SafeGuard</div>
+      <div class="logo-sub">Rescuer Safety Monitor v1.0</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-indicator"><div class="dot"></div> LIVE MONITORING</div>
+    <div id="clock">--:--:--</div>
+  </div>
+</header>
+
+<div id="alert-banner">⚠️ &nbsp;<span id="alert-text">CRITICAL ALERT</span></div>
+
+<div class="main">
+
+  <div class="rescuer-bar">
+    <div class="rescuer-avatar">👷</div>
+    <div>
+      <div class="rescuer-name">RESCUER — UNIT 01</div>
+      <div class="rescuer-meta">SMART GLOVE · ESP32 · ACTIVE FIELD DEPLOYMENT</div>
+    </div>
+    <div class="rescuer-divider"></div>
+    <div class="rescuer-stat"><div class="rescuer-stat-val" id="uptime">00:00</div><div class="rescuer-stat-label">UPTIME</div></div>
+    <div class="rescuer-divider"></div>
+    <div class="rescuer-stat"><div class="rescuer-stat-val" id="alert-count">0</div><div class="rescuer-stat-label">ALERTS</div></div>
+    <div class="rescuer-divider"></div>
+    <div class="rescuer-stat"><div class="rescuer-stat-val" id="reading-count">0</div><div class="rescuer-stat-label">READINGS</div></div>
+    <div class="sim-badge">⚙ SIMULATED DATA</div>
+  </div>
+
+  <div class="section-label">Live Sensor Readings</div>
+  <div class="cards">
+    <div class="card safe" id="card-hr">
+      <div class="card-icon">❤️</div>
+      <div class="card-label">Heart Rate (MAX30102)</div>
+      <div class="card-value" id="val-hr">--<span class="card-unit">bpm</span></div>
+      <div class="gauge-bar-bg"><div class="gauge-bar" id="bar-hr" style="width:0%"></div></div>
+      <div class="card-status" id="status-hr">NORMAL</div>
+    </div>
+    <div class="card safe" id="card-spo2">
+      <div class="card-icon">🩸</div>
+      <div class="card-label">SpO2 (MAX30102)</div>
+      <div class="card-value" id="val-spo2">--<span class="card-unit">%</span></div>
+      <div class="gauge-bar-bg"><div class="gauge-bar" id="bar-spo2" style="width:0%"></div></div>
+      <div class="card-status" id="status-spo2">NORMAL</div>
+    </div>
+    <div class="card safe" id="card-temp">
+      <div class="card-icon">🌡️</div>
+      <div class="card-label">Temperature (DHT11)</div>
+      <div class="card-value" id="val-temp">--<span class="card-unit">°C</span></div>
+      <div class="gauge-bar-bg"><div class="gauge-bar" id="bar-temp" style="width:0%"></div></div>
+      <div class="card-status" id="status-temp">NORMAL</div>
+    </div>
+    <div class="card safe" id="card-hum">
+      <div class="card-icon">💧</div>
+      <div class="card-label">Humidity (DHT11)</div>
+      <div class="card-value" id="val-hum">--<span class="card-unit">%</span></div>
+      <div class="gauge-bar-bg"><div class="gauge-bar" id="bar-hum" style="width:0%"></div></div>
+      <div class="card-status" id="status-hum">NORMAL</div>
+    </div>
+    <div class="card safe" id="card-gas">
+      <div class="card-icon">☣️</div>
+      <div class="card-label">CO Gas Level (MQ-7)</div>
+      <div class="card-value" id="val-gas">--<span class="card-unit">ppm</span></div>
+      <div class="gauge-bar-bg"><div class="gauge-bar" id="bar-gas" style="width:0%"></div></div>
+      <div class="card-status" id="status-gas">SAFE</div>
+    </div>
+    <div class="card safe" id="card-field">
+      <div class="card-icon">📍</div>
+      <div class="card-label">Field Status</div>
+      <div class="card-value" style="font-size:22px;padding-top:8px;">ACTIVE</div>
+      <div style="height:6px;margin-top:10px;"></div>
+      <div class="card-status" id="status-field">IN FIELD</div>
+    </div>
+  </div>
+
+  <div class="section-label">Trend Analysis</div>
+  <div class="charts">
+    <div class="chart-card">
+      <div class="chart-title">❤️ Heart Rate &amp; SpO2</div>
+      <canvas id="chart-vitals" height="160"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">☣️ CO Gas Level (ppm)</div>
+      <canvas id="chart-gas" height="160"></canvas>
+    </div>
+  </div>
+
+  <div class="section-label">Event Log</div>
+  <div class="log-card">
+    <div class="log-title">📋 System Event Log</div>
+    <ul id="log-list"></ul>
+  </div>
+
+</div>
+
+<script>
+const MAX_POINTS = 30;
+const history = { hr: [], spo2: [], gas: [], labels: [] };
+let alertCount = 0, readingCount = 0, startTime = Date.now();
+let simState = { hr: 75, spo2: 98, temp: 36.5, hum: 55, gas: 30 };
+let eventPhase = 0, phaseTimer = 0;
+let lastAlerts = { gas: false, spo2: false, hr: false };
+
+function simulateSensors() {
+  phaseTimer++;
+  if (phaseTimer > 40) { eventPhase = (eventPhase + 1) % 4; phaseTimer = 0; }
+  const n = (v, r) => v + (Math.random() - 0.5) * r;
+  if (eventPhase === 0) {
+    simState.hr   = Math.max(60, Math.min(100, n(simState.hr, 3)));
+    simState.spo2 = Math.max(95, Math.min(100, n(simState.spo2, 0.4)));
+    simState.temp = Math.max(35, Math.min(38,  n(simState.temp, 0.3)));
+    simState.hum  = Math.max(40, Math.min(70,  n(simState.hum, 2)));
+    simState.gas  = Math.max(10, Math.min(50,  n(simState.gas, 5)));
+  } else if (eventPhase === 1) {
+    simState.gas = Math.min(300, simState.gas + Math.random() * 15);
+    simState.hr  = Math.min(120, simState.hr  + Math.random() * 2);
+  } else if (eventPhase === 2) {
+    simState.gas  = Math.min(450, simState.gas  + Math.random() * 10);
+    simState.spo2 = Math.max(88,  simState.spo2 - Math.random() * 0.5);
+    simState.hr   = Math.min(160, simState.hr   + Math.random() * 3);
+    simState.temp = Math.min(40,  simState.temp  + 0.05);
+  } else {
+    simState.gas  = Math.max(20, simState.gas  - Math.random() * 20);
+    simState.spo2 = Math.min(99, simState.spo2 + Math.random() * 0.5);
+    simState.hr   = Math.max(65, simState.hr   - Math.random() * 3);
+    simState.temp = Math.max(36.5, simState.temp - 0.05);
+  }
+  return {
+    hr:   Math.round(simState.hr),
+    spo2: Math.round(simState.spo2 * 10) / 10,
+    temp: Math.round(simState.temp * 10) / 10,
+    hum:  Math.round(simState.hum),
+    gas:  Math.round(simState.gas)
+  };
+}
+
+function setCard(id, displayVal, status, barPct) {
+  const card = document.getElementById('card-' + id);
+  const valEl = document.getElementById('val-' + id);
+  const barEl = document.getElementById('bar-' + id);
+  const stEl  = document.getElementById('status-' + id);
+  const unit = valEl ? valEl.querySelector('.card-unit') : null;
+  if (valEl) valEl.childNodes[0].textContent = displayVal;
+  if (barEl) barEl.style.width = Math.min(100, barPct) + '%';
+  if (stEl)  stEl.textContent = status;
+  if (card) card.className = 'card ' + (status === 'DANGER' || status === 'CRITICAL' ? 'danger' : status === 'WARNING' || status === 'ELEVATED' ? 'warning' : 'safe');
+}
+
+function addLog(msg, level) {
+  const list = document.getElementById('log-list');
+  const li = document.createElement('li');
+  li.className = 'log-entry ' + (level || 'safe');
+  li.innerHTML = '<span class="log-time">' + new Date().toLocaleTimeString('en-GB') + '</span>' + msg;
+  list.prepend(li);
+  while (list.children.length > 50) list.removeChild(list.lastChild);
+}
+
+let alertTimeout;
+function showAlert(msg) {
+  const b = document.getElementById('alert-banner');
+  document.getElementById('alert-text').textContent = msg;
+  b.classList.add('show');
+  clearTimeout(alertTimeout);
+  alertTimeout = setTimeout(() => b.classList.remove('show'), 5000);
+}
+
+function drawChart(canvasId, datasets) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const c = canvas.getContext('2d');
+  const w = canvas.width = canvas.offsetWidth || 400;
+  const h = canvas.height = 160;
+  c.clearRect(0, 0, w, h);
+  const pad = { top: 10, right: 16, bottom: 28, left: 44 };
+  const gw = w - pad.left - pad.right, gh = h - pad.top - pad.bottom;
+
+  c.strokeStyle = '#1a2535'; c.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (gh / 4) * i;
+    c.beginPath(); c.moveTo(pad.left, y); c.lineTo(pad.left + gw, y); c.stroke();
+  }
+
+  if (history.labels.length < 2) return;
+
+  datasets.forEach(ds => {
+    const data = ds.data;
+    if (!data || data.length < 2) return;
+    const min = ds.min ?? Math.min(...data) * 0.95;
+    const max = ds.max ?? Math.max(...data) * 1.05;
+    const range = (max - min) || 1;
+
+    c.fillStyle = '#3a5068'; c.font = '10px Share Tech Mono'; c.textAlign = 'right';
+    c.fillText(Math.round(max), pad.left - 4, pad.top + 10);
+    c.fillText(Math.round(min), pad.left - 4, pad.top + gh);
+
+    c.strokeStyle = ds.color; c.lineWidth = 2;
+    c.shadowColor = ds.color; c.shadowBlur = 6;
+    c.beginPath();
+    data.forEach((val, i) => {
+      const x = pad.left + (i / (MAX_POINTS - 1)) * gw;
+      const y = pad.top + gh - ((val - min) / range) * gh;
+      i === 0 ? c.moveTo(x, y) : c.lineTo(x, y);
+    });
+    c.stroke();
+    c.shadowBlur = 0;
+
+    c.globalAlpha = 0.07; c.fillStyle = ds.color;
+    c.lineTo(pad.left + ((data.length - 1) / (MAX_POINTS - 1)) * gw, pad.top + gh);
+    c.lineTo(pad.left, pad.top + gh); c.closePath(); c.fill();
+    c.globalAlpha = 1;
+  });
+
+  c.fillStyle = '#3a5068'; c.font = '9px Share Tech Mono'; c.textAlign = 'center';
+  const step = Math.floor(history.labels.length / 5) || 1;
+  history.labels.forEach((lbl, i) => {
+    if (i % step === 0) c.fillText(lbl, pad.left + (i / (MAX_POINTS - 1)) * gw, h - 8);
+  });
+}
+
+function tick() {
+  const d = simulateSensors();
+  readingCount++;
+  document.getElementById('reading-count').textContent = readingCount;
+
+  const t = new Date().toLocaleTimeString('en-GB');
+  history.labels.push(t.split(':').slice(1).join(':'));
+  history.hr.push(d.hr); history.spo2.push(d.spo2); history.gas.push(d.gas);
+  if (history.labels.length > MAX_POINTS) { history.labels.shift(); history.hr.shift(); history.spo2.shift(); history.gas.shift(); }
+
+  let hrS = d.hr > 140 ? 'CRITICAL' : d.hr > 110 ? 'ELEVATED' : d.hr < 50 ? 'LOW' : 'NORMAL';
+  setCard('hr', d.hr, hrS, ((d.hr - 40) / 160) * 100);
+
+  let spo2S = d.spo2 < 90 ? 'DANGER' : d.spo2 < 94 ? 'WARNING' : 'NORMAL';
+  setCard('spo2', d.spo2, spo2S, d.spo2);
+
+  let tempS = d.temp > 39.5 ? 'DANGER' : d.temp > 38.5 ? 'WARNING' : 'NORMAL';
+  setCard('temp', d.temp, tempS, ((d.temp - 34) / 8) * 100);
+
+  setCard('hum', d.hum, d.hum > 85 ? 'WARNING' : 'NORMAL', d.hum);
+
+  let gasS = d.gas > 300 ? 'DANGER' : d.gas > 100 ? 'WARNING' : d.gas > 50 ? 'ELEVATED' : 'SAFE';
+  setCard('gas', d.gas, gasS, (d.gas / 500) * 100);
+
+  if (d.gas > 300 && !lastAlerts.gas) {
+    alertCount++; lastAlerts.gas = true;
+    document.getElementById('alert-count').textContent = alertCount;
+    showAlert('CO CRITICAL — ' + d.gas + ' ppm — EVACUATE NOW');
+    addLog('🚨 CO gas critical: ' + d.gas + ' ppm — evacuation triggered', 'danger');
+  } else if (d.gas <= 300) lastAlerts.gas = false;
+
+  if (d.spo2 < 90 && !lastAlerts.spo2) {
+    alertCount++; lastAlerts.spo2 = true;
+    document.getElementById('alert-count').textContent = alertCount;
+    showAlert('LOW SpO2 — ' + d.spo2 + '% — CHECK RESCUER');
+    addLog('🚨 SpO2 critical: ' + d.spo2 + '%', 'danger');
+  } else if (d.spo2 >= 90) lastAlerts.spo2 = false;
+
+  if (d.hr > 140 && !lastAlerts.hr) {
+    alertCount++; lastAlerts.hr = true;
+    document.getElementById('alert-count').textContent = alertCount;
+    addLog('⚠ High heart rate: ' + d.hr + ' bpm', 'warning');
+  } else if (d.hr <= 140) lastAlerts.hr = false;
+
+  if (readingCount % 10 === 0) addLog('✅ Check OK — HR:' + d.hr + ' SpO2:' + d.spo2 + '% Temp:' + d.temp + '°C Gas:' + d.gas + 'ppm', 'safe');
+
+  drawChart('chart-vitals', [
+    { data: history.hr,   color: '#ff3b5c', min: 40,  max: 200 },
+    { data: history.spo2, color: '#00e5ff', min: 80,  max: 100 }
+  ]);
+  drawChart('chart-gas', [{ data: history.gas, color: '#ffcc00', min: 0, max: 500 }]);
+
+  const secs = Math.floor((Date.now() - startTime) / 1000);
+  document.getElementById('uptime').textContent = String(Math.floor(secs/60)).padStart(2,'0') + ':' + String(secs%60).padStart(2,'0');
+}
+
+function updateClock() { document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-GB'); }
+
+addLog('🛡 SafeGuard initialized — Unit 01 connected', 'safe');
+addLog('📡 Sensors active: MAX30102, DHT11, MQ-7', 'safe');
+addLog('⚙ Running in simulation mode', 'safe');
+
+setInterval(tick, 1500);
+setInterval(updateClock, 1000);
+updateClock();
+</script>
+</body>
+</html>
